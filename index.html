@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EdgeLedger — Trading Journal & Analytics</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg viewBox=%220 0 100 100%22 xmlns=%22http://www.w3.org/2000/svg%22 aria-hidden=%22true%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2216.2%22 fill=%22%231f1f1f%22/%3E%3Cg fill=%22%23ebc466%22%3E%3Crect x=%2233.8%22 y=%2240.1%22 width=%227.5%22 height=%2224.1%22/%3E%3Crect x=%2246.2%22 y=%2229%22 width=%227.6%22 height=%2227%22/%3E%3Crect x=%2259%22 y=%2227%22 width=%227.6%22 height=%2217.4%22/%3E%3Cpath d=%22M37.6 28.3L38.1 40.1H37.1ZM37.6 76.8L38.1 64.2H37.1Z%22/%3E%3Cpath d=%22M50 18.3L50.5 29H49.5ZM50 67.6L50.5 56H49.5Z%22/%3E%3Cpath d=%22M62.8 17.7L63.3 27H62.3ZM62.8 54.2L63.3 44.4H62.3Z%22/%3E%3Cpath d=%22M43.9 80.9L65.6 60.6L66.7 61.7Z%22/%3E%3Cpath d=%22M59.1 60.3L66.2 59.3L64.8 63.7Z%22/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- ========== SIDEBAR ========== -->
+    <aside class="sidebar">
+      <button type="button" id="btnCollapse" class="collapse-btn" title="Collapse sidebar" aria-label="Toggle sidebar">
+        <svg viewBox="0 0 24 24" class="ico sm"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div>
+        <div class="brand">
+          <svg class="brand-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="100" height="100" rx="16.2" fill="#1f1f1f"/><g fill="#ebc466"><rect x="33.8" y="40.1" width="7.5" height="24.1"/><rect x="46.2" y="29" width="7.6" height="27"/><rect x="59" y="27" width="7.6" height="17.4"/><path d="M37.6 28.3L38.1 40.1H37.1ZM37.6 76.8L38.1 64.2H37.1Z"/><path d="M50 18.3L50.5 29H49.5ZM50 67.6L50.5 56H49.5Z"/><path d="M62.8 17.7L63.3 27H62.3ZM62.8 54.2L63.3 44.4H62.3Z"/><path d="M43.9 80.9L65.6 60.6L66.7 61.7Z"/><path d="M59.1 60.3L66.2 59.3L64.8 63.7Z"/></g></svg>
+          <div>
+            <div class="brand-name">Edge<span>Ledger</span></div>
+            <div class="brand-sub">Trading Journal</div>
+          </div>
+        </div>
+
+        <div class="acct-wrap">
+          <button type="button" id="btnAcct" class="acct-btn">
+            <span id="acctAvatar" class="acct-av">M</span>
+            <span class="acct-info"><span id="acctName" class="acct-name">Main Account</span><span class="acct-bal mono"><b id="acctTag" class="acct-tag">REAL</b> <span id="acctBal">$0.00</span></span></span>
+            <svg viewBox="0 0 24 24" class="ico sm"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div id="acctMenu" class="acct-menu hidden">
+            <div id="acctList"></div>
+            <button type="button" id="btnAcctNew" class="acct-new">+ Add New Account</button>
+          </div>
+        </div>
+
+        <nav class="nav-menu">
+          <button type="button" class="nav-item active" data-tab="dashboard">
+            <svg viewBox="0 0 24 24" class="ico"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+            <span>Dashboard</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="calendar">
+            <svg viewBox="0 0 24 24" class="ico"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+            <span>P&amp;L Calendar</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="trades">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+            <span>Trades Log</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="rule-box">
+          <div class="rule-header"><span>Starting Balance (<span class="cur">$</span>)</span><strong class="lock-tag">LOCKED</strong></div>
+          <input type="number" id="inpStartBalance" step="any" value="0" disabled />
+          <small id="balanceNow">Current balance: $10,000.00</small>
+        </div>
+
+        <div class="rule-box">
+          <div class="rule-header">
+            <span>Max Trades / Day</span>
+            <strong id="maxTradesValue">3</strong>
+          </div>
+          <input type="range" id="maxTradesRange" min="1" max="10" value="3" />
+          <small>A warning appears when the limit is hit.</small>
+        </div>
+
+        <div class="footer-row">
+          <button type="button" id="btnTheme" class="btn-ghost grow theme-btn">
+            <svg viewBox="0 0 24 24" class="ico sm" id="themeIcon"></svg>
+            <span id="themeLabel">Light Mode</span>
+          </button>
+          
+        </div>
+      </div>
+    </aside>
+
+    <!-- ========== MAIN ========== -->
+    <div class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="headerTitle">Dashboard</h1>
+          <p id="headerDate"></p>
+        </div>
+        <div class="topbar-actions">
+          <div id="todayLimitBadge" class="today-pill">
+            <span>Today</span>
+            <strong id="todayTradesText">0 / 3</strong>
+          </div>
+          <button type="button" id="btnAdd" class="btn-primary">
+            <svg viewBox="0 0 24 24" class="ico sm"><path d="M12 5v14M5 12h14"/></svg>
+            Add Trade
+          </button>
+        </div>
+      </header>
+
+      <!-- Global filters -->
+      <div class="filter-strip">
+        <div class="filter-item">
+          <label for="gfResult">Result</label>
+          <select id="gfResult">
+            <option value="ALL">All</option>
+            <option value="WIN">Win</option>
+            <option value="LOSS">Loss</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="gfSession">Session</label>
+          <select id="gfSession">
+            <option value="ALL">All Sessions</option>
+            <option value="New York">New York</option>
+            <option value="London">London</option>
+            <option value="Asian">Asian</option>
+          </select>
+        </div>
+        <button type="button" id="btnClearFilters" class="btn-ghost">Clear</button>
+        <span id="filterInfo" class="filter-info"></span>
+      </div>
+
+      <div id="overtradeBanner" class="warning-banner hidden">
+        <div>
+          <strong>Daily Trade Limit Reached</strong>
+          <p id="overtradeMessage"></p>
+        </div>
+        <button type="button" id="btnBannerClose" class="banner-close" aria-label="Close">✕</button>
+      </div>
+
+      <main class="content-wrap">
+
+        <!-- Stats -->
+        <section class="stats-grid">
+          <div class="stat-card c-blue">
+            <span class="stat-label">Account Balance</span>
+            <div id="statBalance" class="stat-value mono">$0.00</div>
+            <span id="statBalanceSub" class="stat-sub">Start $0.00</span>
+          </div>
+          <div class="stat-card c-violet">
+            <span class="stat-label">Net P&amp;L</span>
+            <div id="statNetPnl" class="stat-value mono">$0.00</div>
+            <span id="statTradesCount" class="stat-sub">0 trades</span>
+          </div>
+          <div class="stat-card c-green">
+            <span class="stat-label">Win Rate</span>
+            <div id="statWinRate" class="stat-value mono">0.0%</div>
+            <span id="statWinLoss" class="stat-sub">0W • 0L</span>
+          </div>
+          <div class="stat-card c-cyan">
+            <span class="stat-label">Profit Factor</span>
+            <div id="statProfitFactor" class="stat-value mono">0.00</div>
+            <span class="stat-sub">Gross Win / Gross Loss</span>
+          </div>
+          <div class="stat-card c-amber">
+            <span class="stat-label">Avg Win / Avg Loss</span>
+            <div id="statAvgWinLoss" class="stat-value mono sm-val">$0 / $0</div>
+            <span id="statBestTrade" class="stat-sub">Best: $0</span>
+          </div>
+          <div class="stat-card c-pink">
+            <span class="stat-label">Avg Trades / Day</span>
+            <div id="statAvgDailyTrades" class="stat-value mono">0.0</div>
+            <span id="statTradingDays" class="stat-sub">0 active days</span>
+          </div>
+          <div class="stat-card c-violet">
+            <span class="stat-label">Average R (Realized)</span>
+            <div id="statAvgR" class="stat-value mono">—</div>
+            <span id="statAvgRSub" class="stat-sub">Planned avg: —</span>
+          </div>
+          <div class="stat-card c-red">
+            <span class="stat-label">Max Drawdown</span>
+            <div id="statMaxDD" class="stat-value mono">0.00%</div>
+            <span id="statMaxDDSub" class="stat-sub">$0.00 from peak</span>
+          </div>
+        </section>
+
+        <!-- TAB: Dashboard -->
+        <section id="view-dashboard" class="view-section">
+          <div id="fundedPanel" class="panel funded-panel hidden">
+            <div class="panel-head">
+              <div><h2>Funded Account Compliance</h2><p id="fundedSub">Live check against the rules set for this account</p></div>
+              <span id="fundedBadge" class="tag-badge">ON TRACK</span>
+            </div>
+            <div id="fundedMeters" class="meters"></div>
+            <div id="fundedRules" class="rule-status"></div>
+          </div>
+
+          <div class="grid-main">
+            <div class="panel">
+              <div class="panel-head">
+                <div><h2>Equity Curve</h2><p>Cumulative P&amp;L trade by trade</p></div>
+                <span class="tag-badge">LINE</span>
+              </div>
+              <div class="canvas-box"><canvas id="equityCanvas"></canvas></div>
+            </div>
+
+            <div class="panel side-panel">
+              <div>
+                <h3>Setup Breakdown</h3>
+                <p class="muted-sm">P&amp;L by strategy</p>
+                <div id="setupList" class="breakdown-list"></div>
+              </div>
+              <div class="divider-top">
+                <h3>Mistakes &amp; Psychology</h3>
+                <p class="muted-sm">Cost of emotional trades</p>
+                <div id="mistakeList" class="breakdown-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-two">
+            <div class="panel">
+              <div class="panel-head">
+                <div><h2>Daily P&amp;L</h2><p>Net result per day (last 14 trading days)</p></div>
+                <span class="tag-badge">BAR</span>
+              </div>
+              <div class="canvas-box short"><canvas id="dailyCanvas"></canvas></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <div><h2>P&amp;L by Session</h2><p>Which session performs best</p></div>
+                <span class="tag-badge">BAR</span>
+              </div>
+              <div class="canvas-box short"><canvas id="sessionCanvas"></canvas></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>WaveScore</h2><p>Overall trading quality across 6 metrics, scored 0–100</p></div>
+              <span class="tag-badge">RADAR</span>
+            </div>
+            <div class="wave-wrap">
+              <div class="canvas-box short"><canvas id="waveCanvas"></canvas></div>
+              <div class="wave-side">
+                <div class="wave-score"><span id="waveScore" class="mono">0</span><small>/ 100</small></div>
+                <div id="waveList" class="breakdown-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Recent Trades</h2><p>Latest 8 trades with full details</p></div>
+              <button type="button" class="link-btn" data-tab="trades">See All →</button>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th><th>Pair</th><th>Side</th><th>Entry → Exit</th>
+                    <th>Setup / Session</th><th>R:R</th><th>Mistake</th><th>Notes</th>
+                    <th class="text-right">P&amp;L</th><th class="text-center">Del</th>
+                  </tr>
+                </thead>
+                <tbody id="recentTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: Calendar -->
+        <section id="view-calendar" class="view-section hidden">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 id="calTitle">Calendar</h2>
+                <p id="calSummary">Daily net P&amp;L and number of trades</p>
+              </div>
+              <div class="cal-controls">
+                <button type="button" id="btnPrev" class="btn-secondary">‹ Prev</button>
+                <button type="button" id="btnToday" class="btn-secondary">Today</button>
+                <button type="button" id="btnNext" class="btn-secondary">Next ›</button>
+              </div>
+            </div>
+            <div class="cal-weekdays">
+              <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+            </div>
+            <div id="calGrid" class="cal-grid"></div>
+          </div>
+        </section>
+
+        <!-- TAB: Trades Log -->
+        <section id="view-trades" class="view-section hidden">
+          <div class="panel">
+            <div class="filter-bar">
+              <div class="filter-inputs">
+                <input type="text" id="searchTrade" placeholder="Search pair or note..." />
+                <select id="filterMistake">
+                  <option value="ALL">All Psychology Tags</option>
+                  <option value="Followed Plan">Followed Plan</option>
+                  <option value="FOMO">FOMO</option>
+                  <option value="Revenge Trade">Revenge Trade</option>
+                  <option value="Overtrading">Overtrading</option>
+                  <option value="Moved SL">Moved SL</option>
+                </select>
+                <select id="filterSetup"><option value="ALL">All Strategies</option></select>
+                <select id="filterPeriod" title="Quick date range">
+                  <option value="ALL">All Time</option>
+                  <option value="TODAY">Today</option>
+                  <option value="7D">Last 7 Days</option>
+                  <option value="30D">Last 30 Days</option>
+                  <option value="MONTH">This Month</option>
+                  <option value="CUSTOM">Custom Range</option>
+                </select>
+                <input type="date" id="dateFrom" title="From date" />
+                <input type="date" id="dateTo" title="To date" />
+                <button type="button" id="btnLogClear" class="btn-ghost">Clear</button>
+              </div>
+              <div class="log-summary">
+              <span id="tradeCountBadge" class="muted-sm">0 trades</span>
+              <span id="logSummary" class="muted-sm"></span>
+              <button type="button" id="btnExport" class="btn-secondary">Export CSV</button>
+            </div>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th><th>Pair</th><th>Side</th><th>Entry → Exit</th>
+                    <th>Setup / Session</th><th>R:R</th><th>Mistake</th><th>Notes</th>
+                    <th class="text-right">Net P&amp;L</th><th class="text-center">Del</th>
+                  </tr>
+                </thead>
+                <tbody id="fullTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ========== ADD TRADE MODAL ========== -->
+  <div id="tradeModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Log New Trade</h2>
+        <button type="button" id="btnModalClose" class="modal-close" aria-label="Close">✕</button>
+      </div>
+
+      <form id="newTradeForm" class="trade-form" autocomplete="off">
+        <div class="form-row-3">
+          <div class="field"><label>Date *</label><input type="date" id="inpDate" required /></div>
+          <div class="field"><label>Pair / Symbol *</label>
+            <div class="ac-wrap"><input type="text" id="inpSymbol" placeholder="XAUUSD, BTCUSD, EURUSD…" required autocomplete="off" /><div id="symList" class="ac-list hidden"></div></div>
+          </div>
+          <div class="field">
+            <label>Direction *</label>
+            <select id="inpSide">
+              <option value="BUY">BUY (Long)</option>
+              <option value="SELL">SELL (Short)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-4">
+          <div class="field"><label>Entry Price</label><input type="number" step="any" id="inpEntry" placeholder="2650.00" /></div>
+          <div class="field"><label>Stop Loss</label><input type="number" step="any" id="inpSL" placeholder="2644.00" /></div>
+          <div class="field"><label>Take Profit</label><input type="number" step="any" id="inpTP" placeholder="2665.00" /></div>
+          <div class="field"><label>Exit Price</label><input type="number" step="any" id="inpExit" placeholder="2662.50" /></div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="field">
+            <label>R:R Ratio <span class="auto-tag">AUTO</span></label>
+            <input type="text" id="inpRR" placeholder="Enter Entry + SL + TP to auto-calculate" />
+          </div>
+          <div class="field"><label>Risk (<span class="cur">$</span>)</label><input type="number" step="any" min="0" id="inpRisk" placeholder="100" /></div>
+          <div class="field"><label>Net P&amp;L (<span class="cur">$</span>) *</label><input type="number" step="any" id="inpPnl" placeholder="180 or -75" required /></div>
+        </div>
+
+        <div id="rrPreview" class="rr-preview hidden"></div>
+
+        <div class="form-row-3">
+          <div class="field">
+            <label>Strategy Setup</label>
+            <div class="strat-row">
+              <select id="inpSetup"></select>
+              <button type="button" id="btnStratAdd" class="icon-btn" title="Write your own strategy">+</button>
+              <button type="button" id="btnStratDel" class="icon-btn danger" title="Remove this custom strategy" disabled>✕</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Session / TF</label>
+            <select id="inpSession">
+              <option value="New York • 15m">New York • 15m</option>
+              <option value="New York • 1H">New York • 1H</option>
+              <option value="London • 15m">London • 15m</option>
+              <option value="London • 1H">London • 1H</option>
+              <option value="Asian • 15m">Asian • 15m</option>
+              <option value="Asian • 1H">Asian • 1H</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Mistake / Emotion</label>
+            <select id="inpMistake">
+              <option value="Followed Plan">Followed Plan</option>
+              <option value="FOMO">FOMO</option>
+              <option value="Revenge Trade">Revenge Trade</option>
+              <option value="Overtrading">Overtrading</option>
+              <option value="Moved SL">Moved SL</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="stratAddBox" class="strat-add hidden">
+          <label for="inpNewStrat">New strategy name</label>
+          <div class="strat-add-row">
+            <input type="text" id="inpNewStrat" maxlength="30" placeholder="e.g. Order Block Retest, 5-Min Scalp..." />
+            <button type="button" id="btnStratSave" class="btn-primary">Add Strategy</button>
+            <button type="button" id="btnStratCancel" class="btn-ghost">✕</button>
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="field"><label>Lot Size</label><input type="number" step="any" min="0" id="inpLot" placeholder="0.50" /></div>
+          <div class="field span-2"><label>News</label><label class="chk"><input type="checkbox" id="inpNews" /> Traded around high-impact news</label></div>
+        </div>
+
+        <div class="field">
+          <label>Trade Notes &amp; Lesson</label>
+          <textarea id="inpNotes" rows="2" placeholder="Why did you enter? Was it an A+ setup?"></textarea>
+        </div>
+
+        <div class="field">
+          <label>Trade Screenshot <span class="auto-tag">OPTIONAL</span></label>
+          <div class="shot-row">
+            <label class="btn-secondary shot-btn" for="inpShot">Choose picture</label>
+            <input type="file" id="inpShot" accept="image/*" hidden />
+            <span class="muted-sm">or paste a screenshot with Ctrl+V</span>
+          </div>
+          <div id="shotPreview" class="shot-preview hidden"><img id="shotImg" alt="Trade screenshot preview" /><button type="button" id="btnShotRemove" class="btn-ghost">Remove</button></div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnModalCancel" class="btn-secondary">Cancel</button>
+          <button type="submit" class="btn-primary">Save Trade</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========== CONFIRM MODAL (replaces browser confirm) ========== -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-card confirm-card">
+      <div class="confirm-body">
+        <h3 id="confirmTitle">Are you sure?</h3>
+        <p id="confirmText"></p>
+      </div>
+      <div class="modal-actions confirm-actions">
+        <button type="button" id="confirmNo" class="btn-secondary">Cancel</button>
+        <button type="button" id="confirmYes" class="btn-danger">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="acctModal" class="modal-backdrop hidden">
+    <div class="modal-card acct-card">
+      <div class="modal-head"><h2 id="acctModalTitle">Add New Account</h2><button type="button" id="btnAcctClose" class="modal-close" aria-label="Close">✕</button></div>
+      <div class="trade-form">
+        <div class="seg" id="acctTypeSeg">
+          <button type="button" data-type="REAL" class="active">Real Account</button>
+          <button type="button" data-type="FUNDED">Funded Account</button>
+        </div>
+        <div class="field"><label for="inpAcctName">Account Name *</label><input type="text" id="inpAcctName" maxlength="24" placeholder="e.g. Personal, Prop Firm 25K" /></div>
+        <div class="form-row-3">
+          <div class="field"><label for="inpAcctCur">Currency</label>
+            <select id="inpAcctCur"><option value="USD">USD (<span class="cur">$</span>)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option><option value="AUD">AUD (A$)</option><option value="CAD">CAD (C$)</option></select></div>
+          <div class="field"><label for="inpAcctBal">Starting Balance (<span class="cur">$</span>)</label><input type="number" id="inpAcctBal" min="0" step="any" value="10000" /></div>
+          <div class="field"><label for="inpAcctCap">Daily Trade Limit</label><input type="number" id="inpAcctCap" min="1" max="50" step="1" value="3" /></div>
+        </div>
+        <small id="balLockNote" class="muted-sm"></small>
+        <div id="fundedFields" class="funded-box hidden">
+          <div class="funded-title">Funded account rules</div>
+          <div class="form-row-3">
+            <div class="field"><label for="inpMaxDD">Max Drawdown (%)</label><input type="number" id="inpMaxDD" min="0" max="100" step="any" placeholder="10" /></div>
+            <div class="field"><label for="inpDailyDD">Daily Drawdown (%)</label><input type="number" id="inpDailyDD" min="0" max="100" step="any" placeholder="5" /></div>
+            <div class="field"><label for="inpConsist">Consistency Cap (%)</label><input type="number" id="inpConsist" min="0" max="100" step="any" placeholder="30" /></div>
+          </div>
+          <div class="rule-pick">
+            <label class="chk"><input type="checkbox" id="ruleNews" /> No news trading</label>
+            <label class="chk"><input type="checkbox" id="ruleWeekend" /> No weekend trading / holding</label>
+            <label class="chk"><input type="checkbox" id="ruleSL" /> Stop loss compulsory</label>
+            <label class="chk"><input type="checkbox" id="ruleMaxTrades" /> Enforce max daily trades</label>
+            <label class="chk"><input type="checkbox" id="ruleLot" /> Lot size cap <input type="number" id="inpLotCap" min="0" step="any" placeholder="e.g. 2.0" /></label>
+          </div>
+          <small class="muted-sm">Consistency cap = best single day must not exceed this % of total profit.</small>
+        </div>
+        <div class="modal-actions"><button type="button" id="btnAcctCancel" class="btn-secondary">Cancel</button><button type="button" id="btnAcctSave" class="btn-primary">Save Account</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="imgModal" class="modal-backdrop hidden">
+    <div class="img-card">
+      <button type="button" id="btnImgClose" class="modal-close" aria-label="Close">✕</button>
+      <img id="imgFull" alt="Trade screenshot" />
+      <div id="imgCap" class="img-cap"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
