@@ -57,8 +57,13 @@
           <div id="acctMenu" class="acct-menu hidden">
             <div id="acctList"></div>
             <button type="button" id="btnAcctNew" class="acct-new">+ Add New Account</button>
+            <div class="menu-backup">
+              <button type="button" id="btnBackup" class="btn-ghost">Export Backup</button>
+              <button type="button" id="btnRestore" class="btn-ghost">Import Backup</button>
+              <input type="file" id="inpRestore" accept=".json,application/json" hidden />
+            </div>
             <div class="menu-balance">
-              <div class="rule-header"><span>Starting Balance (<span class="cur">$</span>)</span><strong class="lock-tag">LOCKED</strong></div>
+              <div class="rule-header"><span>Starting Balance (<span class="cur">$</span>)</span><strong class="lock-tag" id="lockTag">LOCKED</strong></div>
               <input type="number" id="inpStartBalance" step="any" value="0" disabled />
               <small id="balanceNow">Current balance: $0.00</small>
             </div>
@@ -93,6 +98,17 @@
             <option value="New York">New York</option>
             <option value="London">London</option>
             <option value="Asian">Asian</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="gfMistake">Psychology</label>
+          <select id="gfMistake">
+            <option value="ALL">All Tags</option>
+            <option value="Followed Plan">Followed Plan</option>
+            <option value="FOMO">FOMO</option>
+            <option value="Revenge Trade">Revenge Trade</option>
+            <option value="Overtrading">Overtrading</option>
+            <option value="Moved SL">Moved SL</option>
           </select>
         </div>
         <button type="button" id="btnClearFilters" class="btn-ghost">Clear</button>
@@ -450,6 +466,7 @@
           <div class="field"><label for="inpAcctBal">Starting Balance (<span class="cur">$</span>)</label><input type="number" id="inpAcctBal" min="0" step="any" value="10000" /></div>
           <div class="field"><label for="inpAcctCap">Daily Trade Limit</label><input type="number" id="inpAcctCap" min="1" max="50" step="1" value="3" /></div>
         </div>
+        <div class="field"><label for="inpMaxRisk">Max Risk per Trade (%) <span class="auto-tag">OPTIONAL</span></label><input type="number" id="inpMaxRisk" min="0" max="100" step="any" placeholder="e.g. 1" /></div>
         <small id="balLockNote" class="muted-sm"></small>
         <div id="fundedFields" class="funded-box hidden">
           <div class="funded-title">Funded account rules</div>
