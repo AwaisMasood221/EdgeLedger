@@ -43,6 +43,8 @@
 var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   var CUR = '$';
 
+  function curBalance() { return startBalance + trades.reduce(function (s, t) { return s + t.pnl; }, 0); }
+
   function money(n) {
     return CUR + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
@@ -71,6 +73,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
       tp: Number(t && t.tp) || 0,
       rMult: (t && t.rMult != null && t.rMult !== '' && isFinite(Number(t.rMult))) ? Number(t.rMult) : null,
       riskUsd: Number(t && t.riskUsd) || 0,
+      riskPct: Number(t && t.riskPct) || 0,
       plannedR: (t && t.plannedR != null && isFinite(Number(t.plannedR))) ? Number(t.plannedR) : null,
       pnl: Number(t && t.pnl) || 0,
       setup: (t && t.setup) || '—',
@@ -179,6 +182,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
       : 'Starting balance is locked. To use a different balance, create a new account and delete this one.';
     $('btnAcctClose').style.display = $('btnAcctCancel').style.display = setup ? 'none' : '';
     $('inpAcctCap').value = a ? (a.cap || 3) : 3;
+    $('inpMaxRisk').value = a && a.maxRisk ? a.maxRisk : '';
     $('inpMaxDD').value = r.maxDD != null ? r.maxDD : 10;
     $('inpDailyDD').value = r.dailyDD != null ? r.dailyDD : 5;
     $('inpConsist').value = r.consistency != null ? r.consistency : 30;
@@ -208,7 +212,8 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
         maxTrades: $('ruleMaxTrades').checked, lot: $('ruleLot').checked, lotCap: parseFloat($('inpLotCap').value) || 0 };
       if (rules.lot && !rules.lotCap) { toast('Enter a lot size cap or untick the rule', true); return; }
     }
-    var data = { name: name, type: acctType, currency: $('inpAcctCur').value, cap: lim };
+    var data = { name: name, type: acctType, currency: $('inpAcctCur').value, cap: lim,
+      maxRisk: Math.min(100, Math.max(0, parseFloat($('inpMaxRisk').value) || 0)) };
     if (balOpen) data.balance = bal;
     if (acctEditId) {
       var ac = accounts.filter(function (a) { return a.id === acctEditId; })[0];
@@ -340,6 +345,12 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
       }
       if (rl != null) bits.push('<span>Realized R: <b class="mono ' + (rl >= 0 ? 'pos' : 'neg') + '">' + (rl > 0 ? '+' : '') + r2(rl) + 'R</b></span>');
     }
+    var rkv = parseFloat($('inpRisk').value), bnow = curBalance();
+    if (rkv > 0 && bnow > 0) {
+      var rp = rkv / bnow * 100, mr = acc().maxRisk || 0;
+      bits.push('<span>Risk: <b class="mono ' + (mr > 0 && rp > mr ? 'neg' : '') + '">' + r2(rp) + '%</b> of balance</span>');
+      if (mr > 0 && rp > mr) { warn = true; bits.push('<span>Above your ' + r2(mr) + '% max risk per trade</span>'); }
+    }
     box.classList.toggle('hidden', !bits.length);
     box.classList.toggle('warn', warn);
     box.innerHTML = bits.join('');
@@ -356,6 +367,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     $('statBalanceSub').textContent = 'Start ' + money(startBalance) +
       (pct == null ? '' : ' • ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
     $('balanceNow').textContent = 'Current balance: ' + money(cur);
+    $('lockTag').textContent = acc().locked ? 'LOCKED' : 'NOT SET';
     $('acctBal').textContent = money(cur);
     var inp = $('inpStartBalance');
     if (document.activeElement !== inp) inp.value = startBalance;
@@ -512,11 +524,11 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   /* Trades after the global Result + Session filters */
   function getFiltered() {
     var r = $('gfResult').value;
-    var s = $('gfSession').value;
+    var s = $('gfSession').value, gm = $('gfMistake').value;
     return trades.filter(function (t) {
       var okR = r === 'ALL' || (r === 'WIN' && t.pnl > 0) || (r === 'LOSS' && t.pnl < 0);
       var okS = s === 'ALL' || sessionOf(t) === s;
-      return okR && okS;
+      return okR && okS && (gm === 'ALL' || t.mistake === gm);
     });
   }
 
@@ -590,6 +602,8 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     if (calc && calc.badSL) { toast('Stop Loss is on the wrong side (BUY: below entry, SELL: above)', true); return; }
     var rrTyped = ($('inpRR').value || '').trim();
     var rrFinal = rrTyped || (calc && calc.rrText) || '-';
+    var rkUsd = parseFloat($('inpRisk').value), balNow = curBalance();
+    var riskPct = rkUsd > 0 && balNow > 0 ? Number((rkUsd / balNow * 100).toFixed(2)) : 0;
 
     var t = normalize({
       id: newId(),
@@ -605,6 +619,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
       news: $('inpNews').checked,
       tp: $('inpTP').value,
       riskUsd: $('inpRisk').value,
+      riskPct: riskPct,
       plannedR: calc && calc.planned != null && !calc.badTP ? Number(calc.planned.toFixed(2)) : null,
       rMult: realizedR(calc, $('inpRisk').value, pnl),
       pnl: pnl,
@@ -622,6 +637,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     // Taake naya trade filters ki wajah se chhup na jaye
     $('gfResult').value = 'ALL';
     $('gfSession').value = 'ALL';
+    $('gfMistake').value = 'ALL';
     $('searchTrade').value = '';
     $('filterMistake').value = 'ALL';
     $('filterSetup').value = 'ALL';
@@ -636,6 +652,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     closeModal();
     renderAll();
     var viol = ruleCheckTrade(t);
+    if (acc().maxRisk > 0 && t.riskPct > acc().maxRisk) viol.push('risk ' + t.riskPct + '% is above your ' + acc().maxRisk + '% limit');
     if (viol.length) toast('Saved, but breaks rules: ' + viol.join(', '), true);
     else toast(picLost ? 'Saved without the picture — browser storage is full' : 'Trade saved: ' + t.symbol + ' ' + fmt(t.pnl), picLost);
   }
@@ -667,6 +684,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   function clearFilters() {
     $('gfResult').value = 'ALL';
     $('gfSession').value = 'ALL';
+    $('gfMistake').value = 'ALL';
     renderAll();
   }
 
@@ -717,7 +735,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   function renderLimit() {
     var todayCount = trades.filter(function (t) { return t.date === TODAY_ISO; }).length;
     $('todayTradesText').textContent = todayCount + ' / ' + cap;
-    var atLimit = todayCount >= cap;
+    var atLimit = todayCount > 0 && todayCount >= cap;   // never show the banner at 0 trades
     $('todayLimitBadge').classList.toggle('at-limit', atLimit);
     var show = atLimit && bannerDismissedFor !== todayCount;
     $('overtradeBanner').classList.toggle('hidden', !show);
@@ -926,7 +944,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
       '<td class="mono">' + (t.entry || '-') + ' → ' + (t.exit || '-') +
         ((t.sl || t.tp) ? '<div class="muted-sm">SL ' + (t.sl || '-') + ' • TP ' + (t.tp || '-') + '</div>' : '') + '</td>' +
       '<td><div>' + esc(t.setup) + '</div><div class="muted-sm">' + esc(t.session) + '</div></td>' +
-      '<td class="mono">' + esc(t.rr) +
+      '<td class="mono">' + esc(t.rr) + (t.riskPct ? '<div class="muted-sm">' + t.riskPct + '% risk</div>' : '') +
         (t.rMult != null ? '<div class="rmult ' + (t.rMult >= 0 ? 'pos' : 'neg') + '">' + (t.rMult > 0 ? '+' : '') + r2(t.rMult) + 'R</div>' : '') + '</td>' +
       '<td><span class="pill-tag ' + (t.mistake === 'Followed Plan' ? '' : 'warn') + '">' + esc(t.mistake) + '</span></td>' +
       '<td class="note-cell">' + (esc(t.notes) || '—') + (t.img ? '<img class="thumb" src="' + t.img + '" data-view="' + esc(t.id) + '" alt="Trade screenshot" title="Click to enlarge">' : '') + '</td>' +
@@ -956,10 +974,12 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
 
     $('tradeCountBadge').textContent = filtered.length + (filtered.length === 1 ? ' trade' : ' trades');
     logRows = filtered;
+    var lrs = filtered.filter(function (t) { return t.rMult != null; });
+    var lavg = lrs.length ? lrs.reduce(function (s, t) { return s + t.rMult; }, 0) / lrs.length : null;
     var lnet = filtered.reduce(function (s, t) { return s + t.pnl; }, 0);
     var lw = filtered.filter(function (t) { return t.pnl > 0; }).length;
     $('logSummary').innerHTML = filtered.length
-      ? 'Net <b class="mono ' + (lnet >= 0 ? 'pos' : 'neg') + '">' + fmt(lnet) + '</b> • Win rate <b class="mono">' + (lw / filtered.length * 100).toFixed(1) + '%</b>'
+      ? 'Net <b class="mono ' + (lnet >= 0 ? 'pos' : 'neg') + '">' + fmt(lnet) + '</b> • Win rate <b class="mono">' + (lw / filtered.length * 100).toFixed(1) + '%</b>' + (lavg == null ? '' : ' • Avg R <b class="mono ' + (lavg >= 0 ? 'pos' : 'neg') + '">' + (lavg > 0 ? '+' : '') + r2(lavg) + 'R</b>')
       : '';
     $('fullTableBody').innerHTML = filtered.length
       ? filtered.map(tradeRow).join('')
@@ -1083,10 +1103,61 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
 
   $('gfResult').addEventListener('change', renderAll);
   $('gfSession').addEventListener('change', renderAll);
+  $('gfMistake').addEventListener('change', renderAll);
   $('btnClearFilters').addEventListener('click', clearFilters);
 
   $('searchTrade').addEventListener('input', function () { renderTables(getFiltered()); });
   $('filterMistake').addEventListener('change', function () { renderTables(getFiltered()); });
+
+/* ===================== BACKUP / RESTORE ===================== */
+  function backupData() {
+    var tr = {};
+    accounts.forEach(function (a) {
+      try { tr[a.id] = JSON.parse(localStorage.getItem(tradesKey(a.id)) || '[]'); } catch (e) { tr[a.id] = []; }
+    });
+    tr[activeId] = trades;
+    return { app: 'EdgeLedger', version: 1, exportedAt: new Date().toISOString(), activeId: activeId, accounts: accounts, strategies: customStrats, trades: tr };
+  }
+  function writeAll(d) {
+    localStorage.setItem(ACC_KEY, JSON.stringify(d.accounts));
+    localStorage.setItem(ACTIVE_KEY, d.activeId || d.accounts[0].id);
+    localStorage.setItem(STRAT_KEY, JSON.stringify(Array.isArray(d.strategies) ? d.strategies : []));
+    d.accounts.forEach(function (a) { localStorage.setItem(tradesKey(a.id), JSON.stringify(Array.isArray(d.trades[a.id]) ? d.trades[a.id] : [])); });
+  }
+  function doRestore(d) {
+    var snap = backupData();
+    try {
+      accounts.forEach(function (a) { localStorage.removeItem(tradesKey(a.id)); });
+      writeAll(d);
+      location.reload();
+    } catch (e) {
+      try { writeAll(snap); } catch (e2) {}   // put the old data back
+      toast('Restore failed — the file may be too large for browser storage', true);
+    }
+  }
+  $('btnBackup').addEventListener('click', function () {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(backupData())], { type: 'application/json' }));
+    a.download = 'edgeledger-backup-' + TODAY_ISO + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Backup downloaded');
+  });
+  $('btnRestore').addEventListener('click', function () { $('inpRestore').click(); });
+  $('inpRestore').addEventListener('change', function () {
+    var f = this.files[0]; this.value = '';
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      var d;
+      try { d = JSON.parse(fr.result); } catch (e) { toast('This is not a valid backup file', true); return; }
+      if (!d || d.app !== 'EdgeLedger' || !Array.isArray(d.accounts) || !d.trades) { toast('This is not an EdgeLedger backup', true); return; }
+      d.accounts = d.accounts.filter(function (a) { return a && typeof a.id === 'string' && typeof a.name === 'string'; });
+      if (!d.accounts.length) { toast('The backup has no accounts', true); return; }
+      closeAcctMenu();
+      askConfirm('Restore backup?', 'This replaces ALL current accounts and trades with the backup (' + d.accounts.length + ' account' + (d.accounts.length > 1 ? 's' : '') + '). This cannot be undone.', 'Restore', function () { doRestore(d); });
+    };
+    fr.readAsText(f);
+  });
 
   /* Account events */
   document.querySelectorAll('#acctTypeSeg button').forEach(function (b) {
