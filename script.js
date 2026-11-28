@@ -156,7 +156,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
       return '<div class="acct-item ' + (x.id === activeId ? 'active' : '') + '" data-acc="' + esc(x.id) + '">' +
         '<span class="acct-av">' + esc(x.name.charAt(0).toUpperCase()) + '</span><span class="acct-nm">' + esc(x.name) + '</span><b class="acct-tag">' + (x.type === 'FUNDED' ? 'FUNDED' : 'REAL') + '</b>' +
         '<button type="button" class="acct-act" data-acc-ren="' + esc(x.id) + '" title="Edit account">Edit</button>' +
-        (accounts.length > 1 ? '<button type="button" class="acct-act" data-acc-del="' + esc(x.id) + '" title="Delete">🗑</button>' : '') + '</div>';
+        '<button type="button" class="acct-act" data-acc-del="' + esc(x.id) + '" title="Delete">✕</button>' + '</div>';
     }).join('');
   }
   var acctType = 'REAL';
@@ -225,15 +225,18 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     saveAccounts(); closeAcctModal(); activeId = id; loadActive(); renderAll(); toast('Account created: ' + name);
   }
   function deleteAccount(id) {
-    if (accounts.length < 2) return;
     var a = accounts.filter(function (x) { return x.id === id; })[0];
     closeAcctMenu();
-    askConfirm('Delete account?', '"' + a.name + '" and all its trades will be permanently deleted.', 'Delete', function () {
+    askConfirm('Delete account?', '"' + a.name + '" and all its trades will be permanently deleted.' + (accounts.length < 2 ? ' You will then set up a new account.' : ''), 'Delete', function () {
       accounts = accounts.filter(function (x) { return x.id !== id; });
       try { localStorage.removeItem(tradesKey(id)); } catch (e) {}
+      if (!accounts.length) {   // last account deleted: start fresh with a new setup
+        accounts = [{ id: 'a' + Date.now().toString(36), name: 'My Account', type: 'REAL', currency: 'USD', balance: 0, cap: 3, pending: true }];
+      }
       saveAccounts();
-      if (activeId === id) { activeId = accounts[0].id; loadActive(); }
+      if (activeId === id || !accounts.some(function (x) { return x.id === activeId; })) { activeId = accounts[0].id; loadActive(); }
       renderAll(); toast('Account deleted');
+      if (acc().pending) openAcctModal(activeId);
     });
   }
 
@@ -1296,15 +1299,6 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     toast('Exported ' + logRows.length + ' trades');
   });
 
-  var SIDE_KEY = 'edgeledger_sidebar_v1';
-  function setSidebar(collapsed) {
-    document.querySelector('.app-shell').classList.toggle('collapsed', collapsed);
-    $('btnCollapse').title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
-    try { localStorage.setItem(SIDE_KEY, collapsed ? '1' : '0'); } catch (e) {}
-  }
-  $('btnCollapse').addEventListener('click', function () {
-    setSidebar(!document.querySelector('.app-shell').classList.contains('collapsed'));
-  });
 
   /* Shortcut: press N to add a trade */
   document.addEventListener('keydown', function (e) {
@@ -1324,7 +1318,6 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   });
 
   document.querySelectorAll('.nav-item').forEach(function (b) { b.title = b.textContent.trim(); });
-  try { setSidebar(localStorage.getItem(SIDE_KEY) === '1'); } catch (e) {}
   renderStrategySelect();
   renderAll();
   if (acc().pending) openAcctModal(acc().id);   // first run: must set up an account
