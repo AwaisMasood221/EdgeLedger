@@ -9,9 +9,35 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <!-- Vercel Web Analytics (plain-HTML version of @vercel/analytics; works once deployed on Vercel) -->
+  <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+  <script defer src="/_vercel/insights/script.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- ========== LOGIN / CREATE ACCOUNT ========== -->
+  <div id="authScreen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-brand"><svg class="auth-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="100" height="100" rx="16.2" fill="#1f1f1f"/><g fill="#ebc466"><rect x="33.8" y="40.1" width="7.5" height="24.1"/><rect x="46.2" y="29" width="7.6" height="27"/><rect x="59" y="27" width="7.6" height="17.4"/><path d="M37.6 28.3L38.1 40.1H37.1ZM37.6 76.8L38.1 64.2H37.1Z"/><path d="M50 18.3L50.5 29H49.5ZM50 67.6L50.5 56H49.5Z"/><path d="M62.8 17.7L63.3 27H62.3ZM62.8 54.2L63.3 44.4H62.3Z"/><path d="M43.9 80.9L65.6 60.6L66.7 61.7Z"/><path d="M59.1 60.3L66.2 59.3L64.8 63.7Z"/></g></svg><div><div class="brand-name">Edge<span>Ledger</span></div><div class="brand-sub">Trading Journal</div></div></div>
+      <div class="seg" id="authTabs">
+        <button type="button" data-auth="in" class="active">Sign In</button>
+        <button type="button" data-auth="up">Create Account</button>
+      </div>
+      <form id="authForm" class="auth-form" autocomplete="on" novalidate>
+        <div class="field"><label for="authUser">Username</label><input id="authUser" type="text" autocomplete="username" maxlength="24" placeholder="e.g. james_carter" /></div>
+        <div class="field"><label for="authPass">Password</label><input id="authPass" type="password" autocomplete="current-password" placeholder="At least 6 characters" /></div>
+        <div class="field hidden" id="authConfirmField"><label for="authPass2">Confirm password</label><input id="authPass2" type="password" autocomplete="new-password" /></div>
+        <div id="authLegacy" class="auth-note hidden">Your existing journal data will be moved into this first account.</div>
+        <div id="authErr" class="auth-err"></div>
+        <button type="submit" id="authSubmit" class="btn-primary auth-btn">Sign In</button>
+      </form>
+      <div class="auth-or"><span>or</span></div>
+      <button type="button" id="btnGoogle" class="auth-google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>Continue with Google</span></button>
+      <p class="auth-foot">Accounts and journals are stored in this browser only.</p>
+    </div>
+  </div>
+
   <div class="app-shell">
 
     <!-- ========== SIDEBAR ========== -->
@@ -55,6 +81,7 @@
             <svg viewBox="0 0 24 24" class="ico sm"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div id="acctMenu" class="acct-menu hidden">
+            <div class="menu-user">Signed in as <b id="userName"></b></div>
             <div id="acctList"></div>
             <button type="button" id="btnAcctNew" class="acct-new">+ Add New Account</button>
             <div class="menu-backup">
@@ -73,6 +100,9 @@
         <button type="button" id="btnAdd" class="btn-primary">
           <svg viewBox="0 0 24 24" class="ico sm"><path d="M12 5v14M5 12h14"/></svg>
           Add Trade
+        </button>
+        <button type="button" id="btnLogout" class="btn-ghost icon-only" title="Log out" aria-label="Log out">
+          <svg viewBox="0 0 24 24" class="ico sm"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
         </button>
       </div>
     </header>
@@ -178,6 +208,14 @@
             </div>
             <div id="fundedMeters" class="meters"></div>
             <div id="fundedRules" class="rule-status"></div>
+          </div>
+
+          <div id="periodCard" class="panel">
+            <div class="panel-head">
+              <div><h2>Performance Summary</h2><p id="periodRange">This week</p></div>
+              <div class="seg mini-seg" id="periodSeg"><button type="button" data-p="WEEK" class="active">Week</button><button type="button" data-p="MONTH">Month</button></div>
+            </div>
+            <div id="periodBody" class="period-grid"></div>
           </div>
 
           <div class="grid-main">
@@ -474,6 +512,10 @@
             <div class="field"><label for="inpMaxDD">Max Drawdown (%)</label><input type="number" id="inpMaxDD" min="0" max="100" step="any" placeholder="10" /></div>
             <div class="field"><label for="inpDailyDD">Daily Drawdown (%)</label><input type="number" id="inpDailyDD" min="0" max="100" step="any" placeholder="5" /></div>
             <div class="field"><label for="inpConsist">Consistency Cap (%)</label><input type="number" id="inpConsist" min="0" max="100" step="any" placeholder="30" /></div>
+          </div>
+          <div class="form-row-3">
+            <div class="field"><label for="inpTarget">Profit Target</label><input type="number" id="inpTarget" min="0" step="any" placeholder="e.g. 8" /></div>
+            <div class="field"><label for="inpTargetUnit">Target type</label><select id="inpTargetUnit"><option value="PCT">% of balance</option><option value="USD">Amount</option></select></div>
           </div>
           <div class="rule-pick">
             <label class="chk"><input type="checkbox" id="ruleNews" /> No news trading</label>
