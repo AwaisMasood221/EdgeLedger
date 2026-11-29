@@ -1,12 +1,133 @@
+/* ===================== LOGIN / USERS (stored in this browser) ===================== */
+var GOOGLE_CLIENT_ID = '';   // optional: paste your Google OAuth Client ID here to enable "Continue with Google"
+var EL_USERS_KEY = 'edgeledger_users_v1', EL_SESSION_KEY = 'edgeledger_session_v1';
+var EL_USER = null, EL_NS = '';
 (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function loadUsers() { try { var u = JSON.parse(localStorage.getItem(EL_USERS_KEY) || '[]'); return Array.isArray(u) ? u : []; } catch (e) { return []; } }
+  function saveUsers(u) { try { localStorage.setItem(EL_USERS_KEY, JSON.stringify(u)); return true; } catch (e) { return false; } }
+  function hex(bytes) { return Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function rand(n) {
+    var a = new Uint8Array(n);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a); else for (var i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256);
+    return hex(a);
+  }
+  function cyrb(s) {
+    var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < s.length; i++) { var ch = s.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+  }
+  function hashPw(pw, salt, method) {
+    if (method !== 'f' && window.crypto && crypto.subtle && window.TextEncoder) {
+      var enc = new TextEncoder();
+      return crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits'])
+        .then(function (k) { return crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' }, k, 256); })
+        .then(function (bits) { return { method: 'p', hash: hex(new Uint8Array(bits)) }; });
+    }
+    return Promise.resolve({ method: 'f', hash: cyrb(salt + pw) + cyrb(pw + salt) });   // fallback if Web Crypto is unavailable
+  }
+  function legacyKeys() {
+    var out = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('edgeledger_') === 0 && k !== EL_USERS_KEY && k !== EL_SESSION_KEY && k.indexOf('edgeledger_u_') !== 0) out.push(k);
+    }
+    return out;
+  }
+  function migrateLegacy(uid) {      // first account claims the data that existed before logins
+    var ns = 'edgeledger_u_' + uid + '_';
+    legacyKeys().forEach(function (k) { try { localStorage.setItem(ns + k, localStorage.getItem(k)); localStorage.removeItem(k); } catch (e) {} });
+  }
+  function loginAs(user) { try { localStorage.setItem(EL_SESSION_KEY, user.id); } catch (e) {} location.reload(); }
+
+  var users = loadUsers(), sid = null;
+  try { sid = localStorage.getItem(EL_SESSION_KEY); } catch (e) {}
+  var me = users.filter(function (u) { return u.id === sid; })[0];
+  if (me) { EL_USER = me; EL_NS = 'edgeledger_u_' + me.id + '_'; return; }
+
+  /* ----- not signed in: show the login screen ----- */
+  document.body.classList.add('locked');
+  $('authScreen').classList.remove('hidden');
+  var mode = 'in', busy = false;
+  function setErr(m) { $('authErr').textContent = m || ''; }
+  function setMode(m) {
+    mode = m; setErr('');
+    document.querySelectorAll('#authTabs button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-auth') === m); });
+    $('authConfirmField').classList.toggle('hidden', m !== 'up');
+    $('authSubmit').textContent = m === 'up' ? 'Create Account' : 'Sign In';
+    $('authPass').setAttribute('autocomplete', m === 'up' ? 'new-password' : 'current-password');
+    $('authLegacy').classList.toggle('hidden', !(m === 'up' && !users.length && legacyKeys().length));
+  }
+  document.querySelectorAll('#authTabs button').forEach(function (b) { b.addEventListener('click', function () { setMode(b.getAttribute('data-auth')); }); });
+  setMode(users.length ? 'in' : 'up');
+
+  $('authForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (busy) return;
+    var raw = ($('authUser').value || '').trim(), uname = raw.toLowerCase(), pw = $('authPass').value || '';
+    if (!/^[a-z0-9._-]{3,24}$/.test(uname)) { setErr('Username must be 3–24 characters: letters, numbers, dot, dash or underscore.'); return; }
+    if (pw.length < 6) { setErr('Password must be at least 6 characters.'); return; }
+    busy = true; setErr('');
+    if (mode === 'up') {
+      if (pw !== $('authPass2').value) { busy = false; setErr('Passwords do not match.'); return; }
+      if (users.some(function (u) { return u.username === uname; })) { busy = false; setErr('This username is already taken.'); return; }
+      var salt = rand(8);
+      hashPw(pw, salt).then(function (r) {
+        var u = { id: 'u' + rand(6), username: uname, name: raw, provider: 'local', salt: salt, method: r.method, hash: r.hash, created: Date.now() };
+        var first = !users.length;
+        users.push(u);
+        if (!saveUsers(users)) { busy = false; setErr('Could not save the account — browser storage is full or blocked.'); return; }
+        if (first) migrateLegacy(u.id);
+        loginAs(u);
+      });
+    } else {
+      var u = users.filter(function (x) { return x.username === uname && x.hash; })[0];
+      if (!u) { busy = false; setErr('Wrong username or password.'); return; }
+      hashPw(pw, u.salt, u.method).then(function (r) {
+        busy = false;
+        if (r.hash === u.hash) loginAs(u); else setErr('Wrong username or password.');
+      });
+    }
+  });
+
+  $('btnGoogle').addEventListener('click', function () {
+    if (!GOOGLE_CLIENT_ID) { setErr('Google sign-in is not set up yet: add your Google Client ID to GOOGLE_CLIENT_ID at the top of script.js.'); return; }
+    if (!(window.google && google.accounts && google.accounts.oauth2)) { setErr('Google sign-in could not load. Check your internet connection and open the app from http://localhost or your website (not a file).'); return; }
+    google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID, scope: 'openid email profile',
+      callback: function (resp) {
+        if (!resp || !resp.access_token) { setErr('Google sign-in was cancelled.'); return; }
+        fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + resp.access_token } })
+          .then(function (r) { return r.json(); })
+          .then(function (p) {
+            if (!p || !p.sub) throw new Error('no profile');
+            var id = 'g' + p.sub, u = users.filter(function (x) { return x.id === id; })[0];
+            if (!u) {
+              var first = !users.length;
+              u = { id: id, username: (p.email || id).toLowerCase(), name: p.name || p.email || 'Google user', provider: 'google', email: p.email || '', created: Date.now() };
+              users.push(u);
+              if (!saveUsers(users)) { setErr('Could not save the account — browser storage is full or blocked.'); return; }
+              if (first) migrateLegacy(u.id);
+            }
+            loginAs(u);
+          })
+          .catch(function () { setErr('Could not read your Google profile. Please try again.'); });
+      }
+    }).requestAccessToken();
+  });
+})();
+
+if (EL_USER) (function () {
   'use strict';
 
   /* ===================== CONFIG / STATE ===================== */
-  var TRADES_KEY = 'edgeledger_trades_v1';
-  var MAX_KEY = 'edgeledger_max_trades_v1';
-  var THEME_KEY = 'edgeledger_theme_v1';
-  var STRAT_KEY = 'edgeledger_strategies_v1';
-  var BAL_KEY = 'edgeledger_balance_v1';
+  var TRADES_KEY = EL_NS + 'edgeledger_trades_v1';
+  var MAX_KEY = EL_NS + 'edgeledger_max_trades_v1';
+  var THEME_KEY = EL_NS + 'edgeledger_theme_v1';
+  var STRAT_KEY = EL_NS + 'edgeledger_strategies_v1';
+  var BAL_KEY = EL_NS + 'edgeledger_balance_v1';
 
   var now = new Date();
   var pad = function (n) { return String(n).padStart(2, '0'); };
@@ -112,7 +233,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   } catch (e) {}
 
   /* ===================== ACCOUNTS ===================== */
-  var ACC_KEY = 'edgeledger_accounts_v1', ACTIVE_KEY = 'edgeledger_active_acc_v1';
+  var ACC_KEY = EL_NS + 'edgeledger_accounts_v1', ACTIVE_KEY = EL_NS + 'edgeledger_active_acc_v1';
   var accounts = [], activeId = 'main', acctEditId = null;
   function tradesKey(id) { return id === 'main' ? TRADES_KEY : TRADES_KEY + '_' + id; }
   function saveAccounts() { try { localStorage.setItem(ACC_KEY, JSON.stringify(accounts)); } catch (e) {} }
@@ -189,6 +310,8 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     $('ruleNews').checked = !!r.news; $('ruleWeekend').checked = !!r.weekend; $('ruleSL').checked = !!r.sl;
     $('ruleMaxTrades').checked = !!r.maxTrades; $('ruleLot').checked = !!r.lot;
     $('inpLotCap').value = r.lotCap || '';
+    $('inpTarget').value = r.target ? r.target.value : '';
+    $('inpTargetUnit').value = (r.target && r.target.unit) || 'PCT';
     setAcctType(a && a.type === 'FUNDED' ? 'FUNDED' : 'REAL');
     $('acctModal').classList.remove('hidden');
     setTimeout(function () { $('inpAcctName').focus(); }, 30);
@@ -209,7 +332,8 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
       var pc = function (id) { var v = parseFloat($(id).value); return isFinite(v) && v > 0 ? Math.min(v, 100) : 0; };
       rules = { maxDD: pc('inpMaxDD'), dailyDD: pc('inpDailyDD'), consistency: pc('inpConsist'),
         news: $('ruleNews').checked, weekend: $('ruleWeekend').checked, sl: $('ruleSL').checked,
-        maxTrades: $('ruleMaxTrades').checked, lot: $('ruleLot').checked, lotCap: parseFloat($('inpLotCap').value) || 0 };
+        maxTrades: $('ruleMaxTrades').checked, lot: $('ruleLot').checked, lotCap: parseFloat($('inpLotCap').value) || 0,
+        target: parseFloat($('inpTarget').value) > 0 ? { value: parseFloat($('inpTarget').value), unit: $('inpTargetUnit').value } : null };
       if (rules.lot && !rules.lotCap) { toast('Enter a lot size cap or untick the rule', true); return; }
     }
     var data = { name: name, type: acctType, currency: $('inpAcctCur').value, cap: lim,
@@ -407,6 +531,13 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     if (r.maxDD > 0) m += meter('Max Drawdown', ddUsed, r.maxDD, 'Down ' + money(Math.max(0, startBalance - eq)) + ' from start balance');
     if (r.dailyDD > 0) m += meter('Daily Drawdown', dUsed, r.dailyDD, "Today's P&L: " + fmt(today));
     if (r.consistency > 0) m += meter('Consistency (best day)', share, r.consistency, net > 0 ? 'Best day ' + fmt(best) + ' of ' + fmt(net) + ' total profit' : 'No net profit yet');
+    if (r.target && r.target.value > 0) {
+      var tgt = r.target.unit === 'PCT' ? startBalance * r.target.value / 100 : r.target.value;
+      var prof = Math.max(0, net), tp = tgt > 0 ? prof / tgt * 100 : 0;
+      m = '<div class="meter target ' + (tp >= 100 ? 'done' : '') + '"><div class="meter-top"><span>Profit Target</span><b class="mono">' + money(prof) + ' <small>/ ' + money(tgt) + '</small></b></div>' +
+        '<div class="bar"><i style="width:' + Math.min(100, tp).toFixed(1) + '%"></i></div><small class="sub">' +
+        (tp >= 100 ? 'Target reached' : tp.toFixed(0) + '% complete • ' + money(tgt - prof) + ' to go') + '</small></div>' + m;
+    }
     var rows = [], dayOf = function (t) { return new Date(t.date + 'T00:00:00').getDay(); };
     var add = function (on, label, n, unit) { if (on) rows.push({ label: label, bad: n > 0, detail: n > 0 ? n + ' ' + unit : 'Clear' }); };
     add(r.news, 'No news trading', trades.filter(function (t) { return t.news; }).length, 'violation(s)');
@@ -423,6 +554,49 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     b.textContent = worst === 'bad' ? 'RULE BREACH' : worst === 'warn' ? 'NEAR LIMIT' : 'ON TRACK';
     b.style.color = worst === 'bad' ? 'var(--red)' : worst === 'warn' ? 'var(--amber)' : 'var(--green)';
   }
+
+  /* ===================== WEEK / MONTH SUMMARY ===================== */
+  var periodMode = 'WEEK';
+  function renderPeriod(list) {
+    var d = new Date(), from, to, label;
+    if (periodMode === 'WEEK') {
+      var s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 6) % 7));          // Monday
+      var e = new Date(s); e.setDate(s.getDate() + 6);
+      from = isoDate(s); to = isoDate(e); label = 'This week • ' + from + ' to ' + to;
+    } else {
+      from = isoDate(new Date(d.getFullYear(), d.getMonth(), 1)); to = isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+      label = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    }
+    $('periodRange').textContent = label;
+    var rows = list.filter(function (t) { return t.date >= from && t.date <= to; });
+    var group = function (keyFn, skip) {
+      var m = {};
+      rows.forEach(function (t) { if (skip && skip(t)) return; var k = keyFn(t); if (!m[k]) m[k] = { k: k, pnl: 0, n: 0 }; m[k].pnl += t.pnl; m[k].n++; });
+      return Object.keys(m).map(function (k) { return m[k]; });
+    };
+    var top = function (a) { return a.slice().sort(function (x, y) { return y.pnl - x.pnl; })[0]; };
+    var low = function (a) { return a.slice().sort(function (x, y) { return x.pnl - y.pnl; })[0]; };
+    var card = function (title, g, emptyText) {
+      if (!g) return '<div class="pcard"><span class="pl">' + title + '</span><b>—</b><span class="pv">' + emptyText + '</span></div>';
+      return '<div class="pcard"><span class="pl">' + title + '</span><b class="mono">' + esc(g.k) + '</b><span class="pv"><span class="mono ' + (g.pnl >= 0 ? 'pos' : 'neg') + '">' + fmt(g.pnl) + '</span> • ' + g.n + (g.n === 1 ? ' trade' : ' trades') + '</span></div>';
+    };
+    var net = rows.reduce(function (s, t) { return s + t.pnl; }, 0), w = rows.filter(function (t) { return t.pnl > 0; }).length;
+    $('periodBody').innerHTML =
+      '<div class="pcard"><span class="pl">Period P&amp;L</span><b class="mono ' + (net >= 0 ? 'pos' : 'neg') + '">' + fmt(net) + '</b><span class="pv">' + rows.length + ' trades' + (rows.length ? ' • ' + (w / rows.length * 100).toFixed(0) + '% win' : '') + '</span></div>' +
+      card('Best Pair', top(group(function (t) { return t.symbol; })), 'No trades yet') +
+      card('Best Session', top(group(sessionOf)), 'No trades yet') +
+      (function () {
+        var g = low(group(function (t) { return t.mistake; }, function (t) { return t.mistake === 'Followed Plan'; }));
+        return g ? card('Worst Mistake', g, '') : '<div class="pcard"><span class="pl">Worst Mistake</span><b>None</b><span class="pv ' + (rows.length ? 'pos' : '') + '">' + (rows.length ? 'No mistakes tagged — clean!' : 'No trades yet') + '</span></div>';
+      })();
+  }
+  document.querySelectorAll('#periodSeg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      periodMode = b.getAttribute('data-p');
+      document.querySelectorAll('#periodSeg button').forEach(function (x) { x.classList.toggle('active', x === b); });
+      renderPeriod(getFiltered());
+    });
+  });
 
   /* ===================== CUSTOM STRATEGIES ===================== */
   var DEFAULT_STRATS = ['ICT / SMC', 'Breakout', 'Supply & Demand', 'Trend Pullback'];
@@ -1036,6 +1210,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     renderBalance();
     renderAcct();
     renderFunded();
+    renderPeriod(list);
     renderLimit();
     renderBreakdowns(list);
     renderTables(list);
@@ -1158,6 +1333,9 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     };
     fr.readAsText(f);
   });
+
+  $('userName').textContent = EL_USER.name;
+  $('btnLogout').addEventListener('click', function () { try { localStorage.removeItem(EL_SESSION_KEY); } catch (e) {} location.reload(); });
 
   /* Account events */
   document.querySelectorAll('#acctTypeSeg button').forEach(function (b) {
