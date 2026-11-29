@@ -789,3 +789,40 @@ input:disabled { opacity: 0.65; cursor: not-allowed; }
 
 .menu-backup { display: flex; gap: 8px; margin-top: 8px; padding: 10px 10px 0; border-top: 1px solid var(--border); }
 .menu-backup .btn-ghost { flex: 1; font-size: 12px; padding: 7px 8px; }
+
+/* ===================== LOGIN SCREEN ===================== */
+body.locked .app-shell { display: none; }
+.auth-screen { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; overflow: auto;
+  background: radial-gradient(700px 400px at 50% -10%, rgba(235, 196, 102, 0.1), transparent 70%), var(--bg); }
+.auth-card { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 28px;
+  display: flex; flex-direction: column; gap: 16px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5); }
+.auth-brand { display: flex; align-items: center; gap: 12px; }
+.auth-logo { width: 46px; height: 46px; flex-shrink: 0; }
+.auth-form { display: flex; flex-direction: column; gap: 14px; padding: 0; }
+.auth-btn { width: 100%; padding: 11px; justify-content: center; font-size: 14px; }
+.auth-err { min-height: 16px; color: var(--red); font-size: 12.5px; line-height: 1.4; }
+.auth-note { font-size: 12px; color: var(--text-2); background: var(--violet-soft); border-radius: 6px; padding: 8px 10px; }
+.auth-or { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 12px; }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.auth-google { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 11px; border-radius: 8px; background: #ffffff; color: #1f1f1f;
+  border: 1px solid #dadce0; font-family: inherit; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+.auth-google:hover { background: #f4f4f4; }
+.auth-google svg { width: 18px; height: 18px; }
+.auth-foot { font-size: 11.5px; color: var(--text-3); text-align: center; }
+.menu-user { padding: 8px 10px 10px; font-size: 12px; color: var(--text-2); border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.menu-user b { color: var(--text); }
+.icon-only { padding: 8px 10px; }
+
+/* ===================== PROFIT TARGET + PERIOD SUMMARY ===================== */
+.meter.target .bar i { background: var(--violet); }
+.meter.target.done .bar i { background: var(--green); }
+.meter.target.done .meter-top b { color: var(--green); }
+.mini-seg { width: 170px; }
+.mini-seg button { padding: 7px; }
+.period-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.pcard { background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pcard .pl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-3); font-weight: 600; }
+.pcard b { font-size: 18px; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcard .pv { font-size: 12px; color: var(--text-2); }
+@media (max-width: 1100px) { .period-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .period-grid { grid-template-columns: 1fr; } }
