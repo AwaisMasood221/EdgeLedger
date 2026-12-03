@@ -1,5 +1,4 @@
 /* ===================== LOGIN / USERS (stored in this browser) ===================== */
-var GOOGLE_CLIENT_ID = '';   // optional: paste your Google OAuth Client ID here to enable "Continue with Google"
 var EL_USERS_KEY = 'edgeledger_users_v1', EL_SESSION_KEY = 'edgeledger_session_v1';
 var EL_USER = null, EL_NS = '';
 (function () {
@@ -92,31 +91,6 @@ var EL_USER = null, EL_NS = '';
     }
   });
 
-  $('btnGoogle').addEventListener('click', function () {
-    if (!GOOGLE_CLIENT_ID) { setErr('Google sign-in is not set up yet: add your Google Client ID to GOOGLE_CLIENT_ID at the top of script.js.'); return; }
-    if (!(window.google && google.accounts && google.accounts.oauth2)) { setErr('Google sign-in could not load. Check your internet connection and open the app from http://localhost or your website (not a file).'); return; }
-    google.accounts.oauth2.initTokenClient({
-      client_id: GOOGLE_CLIENT_ID, scope: 'openid email profile',
-      callback: function (resp) {
-        if (!resp || !resp.access_token) { setErr('Google sign-in was cancelled.'); return; }
-        fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + resp.access_token } })
-          .then(function (r) { return r.json(); })
-          .then(function (p) {
-            if (!p || !p.sub) throw new Error('no profile');
-            var id = 'g' + p.sub, u = users.filter(function (x) { return x.id === id; })[0];
-            if (!u) {
-              var first = !users.length;
-              u = { id: id, username: (p.email || id).toLowerCase(), name: p.name || p.email || 'Google user', provider: 'google', email: p.email || '', created: Date.now() };
-              users.push(u);
-              if (!saveUsers(users)) { setErr('Could not save the account — browser storage is full or blocked.'); return; }
-              if (first) migrateLegacy(u.id);
-            }
-            loginAs(u);
-          })
-          .catch(function () { setErr('Could not read your Google profile. Please try again.'); });
-      }
-    }).requestAccessToken();
-  });
 })();
 
 if (EL_USER) (function () {
@@ -237,6 +211,10 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   var accounts = [], activeId = 'main', acctEditId = null;
   function tradesKey(id) { return id === 'main' ? TRADES_KEY : TRADES_KEY + '_' + id; }
   function saveAccounts() { try { localStorage.setItem(ACC_KEY, JSON.stringify(accounts)); } catch (e) {} }
+  function tradeCount(id) {
+    if (id === activeId) return trades.length;
+    try { var a = JSON.parse(localStorage.getItem(tradesKey(id)) || '[]'); return Array.isArray(a) ? a.length : 0; } catch (e) { return 0; }
+  }
   function acc() { return accounts.filter(function (a) { return a.id === activeId; })[0]; }
   (function () {
     try { var a = JSON.parse(localStorage.getItem(ACC_KEY) || 'null'); if (Array.isArray(a) && a.length) accounts = a; } catch (e) {}
@@ -292,15 +270,15 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   function openAcctModal(id) {
     acctEditId = id || null; closeAcctMenu();
     var a = id ? accounts.filter(function (x) { return x.id === id; })[0] : null, r = (a && a.rules) || {};
-    var setup = !!(a && a.pending), balOpen = !a || setup;
+    var setup = !!(a && a.pending), balOpen = !a || setup || tradeCount(a.id) === 0;
     $('acctModalTitle').textContent = setup ? 'Set Up Your Account' : a ? 'Edit Account' : 'Add New Account';
     $('inpAcctName').value = a && !setup ? a.name : '';
     $('inpAcctCur').value = a && SYMS[a.currency] ? a.currency : 'USD';
     $('inpAcctBal').value = a && !setup ? a.balance : 10000;
     $('inpAcctBal').disabled = !balOpen;
     $('balLockNote').textContent = balOpen
-      ? 'Choose carefully: the starting balance cannot be changed after you save.'
-      : 'Starting balance is locked. To use a different balance, create a new account and delete this one.';
+      ? 'You can edit the starting balance until your first trade is logged. After that it locks.'
+      : 'Starting balance is locked because this account already has trades. To use a different balance, create a new account.';
     $('btnAcctClose').style.display = $('btnAcctCancel').style.display = setup ? 'none' : '';
     $('inpAcctCap').value = a ? (a.cap || 3) : 3;
     $('inpMaxRisk').value = a && a.maxRisk ? a.maxRisk : '';
@@ -324,7 +302,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     if (dup) { toast('An account with this name already exists', true); return; }
     var bal = parseFloat($('inpAcctBal').value), lim = parseInt($('inpAcctCap').value, 10);
     var editAc = acctEditId ? accounts.filter(function (a) { return a.id === acctEditId; })[0] : null;
-    var balOpen = !editAc || editAc.pending;
+    var balOpen = !editAc || editAc.pending || tradeCount(editAc.id) === 0;
     if (balOpen && (!isFinite(bal) || bal <= 0)) { toast('Enter a starting balance greater than 0', true); return; }
     if (!isFinite(lim) || lim < 1 || lim > 50) { toast('Daily trade limit must be 1–50', true); return; }
     var rules = null;
@@ -491,7 +469,9 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     $('statBalanceSub').textContent = 'Start ' + money(startBalance) +
       (pct == null ? '' : ' • ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%');
     $('balanceNow').textContent = 'Current balance: ' + money(cur);
-    $('lockTag').textContent = acc().locked ? 'LOCKED' : 'NOT SET';
+    var balLocked = trades.length > 0;   // locks once the first trade is logged
+    $('lockTag').textContent = balLocked ? 'LOCKED' : 'EDITABLE';
+    $('inpStartBalance').disabled = balLocked;
     $('acctBal').textContent = money(cur);
     var inp = $('inpStartBalance');
     if (document.activeElement !== inp) inp.value = startBalance;
@@ -909,7 +889,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
   function renderLimit() {
     var todayCount = trades.filter(function (t) { return t.date === TODAY_ISO; }).length;
     $('todayTradesText').textContent = todayCount + ' / ' + cap;
-    var atLimit = todayCount > 0 && todayCount >= cap;   // never show the banner at 0 trades
+    var atLimit = cap > 0 && todayCount > 0 && todayCount >= cap;   // never show the banner at 0 trades or with a 0 limit
     $('todayLimitBadge').classList.toggle('at-limit', atLimit);
     var show = atLimit && bannerDismissedFor !== todayCount;
     $('overtradeBanner').classList.toggle('hidden', !show);
@@ -1364,8 +1344,9 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
 
   /* Starting balance + auto R:R events */
   $('inpStartBalance').addEventListener('change', function () {
+    if (trades.length) { this.value = startBalance; return; }   // locked after the first trade
     var v = parseFloat(this.value);
-    if (!isFinite(v) || v < 0) {
+    if (!isFinite(v) || v <= 0) {
       toast('Enter a valid balance', true);
       this.value = startBalance;
       return;
