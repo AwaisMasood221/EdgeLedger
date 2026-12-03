@@ -233,12 +233,12 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     });
     saveAccounts();
     try { var id = localStorage.getItem(ACTIVE_KEY); activeId = accounts.some(function (x) { return x.id === id; }) ? id : accounts[0].id; } catch (e) { activeId = accounts[0].id; }
-    cap = acc().cap || 3; startBalance = acc().balance || 0; trades = loadTrades(); setCur();
+    cap = Math.min(10, acc().cap || 3); startBalance = acc().balance || 0; trades = loadTrades(); setCur();
   })();
 
   function loadActive() {
     try { localStorage.setItem(ACTIVE_KEY, activeId); } catch (e) {}
-    trades = loadTrades(); cap = acc().cap || 3; startBalance = acc().balance || 0; bannerDismissedFor = -1; setCur();
+    trades = loadTrades(); cap = Math.min(10, acc().cap || 3); startBalance = acc().balance || 0; bannerDismissedFor = -1; setCur();
   }
   function setCur() {
     CUR = SYMS[acc().currency] || '$';
@@ -304,7 +304,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     var editAc = acctEditId ? accounts.filter(function (a) { return a.id === acctEditId; })[0] : null;
     var balOpen = !editAc || editAc.pending || tradeCount(editAc.id) === 0;
     if (balOpen && (!isFinite(bal) || bal <= 0)) { toast('Enter a starting balance greater than 0', true); return; }
-    if (!isFinite(lim) || lim < 1 || lim > 50) { toast('Daily trade limit must be 1–50', true); return; }
+    if (!isFinite(lim) || lim < 1 || lim > 10) { toast('Daily trade limit must be between 1 and 10', true); return; }
     var rules = null;
     if (acctType === 'FUNDED') {
       var pc = function (id) { var v = parseFloat($(id).value); return isFinite(v) && v > 0 ? Math.min(v, 100) : 0; };
@@ -1111,7 +1111,7 @@ var SYMS = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$' };
     var desc = list.slice().reverse();
 
     $('recentTableBody').innerHTML = desc.length
-      ? desc.slice(0, 8).map(tradeRow).join('')
+      ? desc.slice(0, 10).map(tradeRow).join('')
       : '<tr><td colspan="10" class="empty-row">No trades found</td></tr>';
 
     var q = ($('searchTrade').value || '').toLowerCase().trim();
